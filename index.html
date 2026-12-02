@@ -6,6 +6,8 @@
   <title>Sổ Quản Lý Bán Hàng & Lợi Nhuận</title>
   <!-- Tải Tailwind CSS qua CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS: đọc file Excel .xlsx/.xls trực tiếp trên trình duyệt -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Font chữ Inter chuẩn giao diện hiện đại -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,6 +35,55 @@
     }
 
     /* Phong cách thẻ Google Forms */
+
+    /* ===== Khung "Dán & nhập tự động" (nhập nhanh thông tin khách hàng) ===== */
+    .quick-paste-card {
+      background: #ffffff;
+      border: 1px solid #e3e7ea;
+      border-radius: 10px;
+      padding: 18px 20px 16px;
+      transition: border-color .2s ease, box-shadow .2s ease;
+    }
+    .quick-paste-card:focus-within {
+      border-color: #f0a595;
+      box-shadow: 0 0 0 3px rgba(217, 56, 30, .08);
+    }
+    .quick-paste-input {
+      display: block;
+      width: 100%;
+      min-height: 4.7rem;
+      max-height: 14rem;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      resize: none;
+      font-size: 1.05rem;
+      line-height: 1.55;
+      color: #1f2937;
+    }
+    .quick-paste-input::placeholder { color: #a8b1c0; }
+    .quick-paste-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+    .quick-paste-btn {
+      border: 1px solid #d9381e;
+      color: #d9381e;
+      background: #ffffff;
+      border-radius: 8px;
+      padding: .5rem 1rem;
+      font-size: .95rem;
+      font-weight: 500;
+      line-height: 1.3;
+      cursor: pointer;
+      transition: background-color .15s ease, transform .1s ease, opacity .15s ease;
+    }
+    .quick-paste-btn:hover { background: #fff4f1; }
+    .quick-paste-btn:active { transform: scale(.97); }
+    .quick-paste-btn:disabled { opacity: .6; cursor: wait; }
+    html[data-theme="dark"] .quick-paste-card { background: #1f2937; border-color: #374151; }
+    html[data-theme="dark"] .quick-paste-input { color: #e5e7eb; }
+    html[data-theme="dark"] .quick-paste-input::placeholder { color: #6b7280; }
+    html[data-theme="dark"] .quick-paste-btn { background: transparent; color: #ff8a70; border-color: #ff8a70; }
+    html[data-theme="dark"] .quick-paste-btn:hover { background: rgba(255, 138, 112, .12); }
+
     .gform-card {
       background: #ffffff;
       border: 1px solid #dadce0;
@@ -847,6 +898,11 @@
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen antialiased">
 
+  <!-- Nút trở về đầu trang, chỉ hiện khi cuộn xuống -->
+  <button type="button" id="backToTopBtn" aria-label="Lên đầu trang" title="Lên đầu trang"
+    class="hidden fixed bottom-6 right-5 z-40 w-12 h-12 rounded-full bg-slate-800/90 hover:bg-slate-900 text-white shadow-xl border border-white/30 items-center justify-center text-xl"
+    style="backdrop-filter:blur(8px)">↑</button>
+
   <!-- Thông báo nổi (Toast) thay thế hoàn toàn alert() -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
@@ -1052,6 +1108,13 @@
             </svg>
             <span class="hidden sm:inline">Xuất Excel</span>
           </button>
+
+          <button type="button" id="importExcelBtn" title="Nhập nhiều đơn hàng từ file Excel"
+            class="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs sm:text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
+            <span class="hidden sm:inline">Nhập Excel</span>
+          </button>
+          <input type="file" id="importExcelFile" accept=".xlsx,.xls,.csv" class="hidden" />
 
           <!-- Hình vuông nhỏ bên trong là dấu cộng (+) ở góc trên bên phải -->
           <button
@@ -1704,6 +1767,20 @@
     <!-- Thân biểu mẫu dạng các thẻ dọc Google Forms -->
     <form id="orderForm" novalidate class="max-w-3xl mx-auto px-3 sm:px-4 pt-5 space-y-4">
       <input type="hidden" id="editingOrderId" value="" />
+
+      <!-- Nhập nhanh thông tin khách hàng: dán nội dung → tự điền Tên / SĐT / Địa chỉ (chỉ hiện với Người bán) -->
+      <section id="quickCustomerPasteCard" class="quick-paste-card">
+        <textarea
+          id="quickCustomerPasteInput"
+          rows="3"
+          spellcheck="false"
+          class="quick-paste-input"
+          placeholder="Nhập toàn bộ thông tin và hệ thống sẽ tự động điền mã đơn hàng, tên, số điện thoại và địa chỉ."
+        ></textarea>
+        <div class="quick-paste-actions">
+          <button type="button" id="quickCustomerPasteBtn" class="quick-paste-btn">Dán &amp; nhập tự động</button>
+        </div>
+      </section>
 
       <!-- Thẻ tiêu đề biểu mẫu -->
       <div class="gform-card overflow-hidden">
@@ -4271,6 +4348,8 @@
 
       function populateFormFields(orderObj) {
         const defaultTime = getCurrentDateTimeLocal();
+        const quickPasteBox = document.getElementById('quickCustomerPasteInput');
+        if (quickPasteBox) { quickPasteBox.value = ''; quickPasteBox.style.height = ''; }
 
         if (!orderObj) {
           document.getElementById('editingOrderId').value = '';
@@ -4830,7 +4909,369 @@
         themeButton.dataset.themeInitialized = 'true';
       }
 
+      // Nhận diện nhanh tên / số điện thoại / địa chỉ từ nội dung được dán.
+      // - Bấm "Dán & nhập tự động": nếu ô đang trống sẽ tự đọc từ clipboard, rồi phân tích và điền form.
+      // - Dán (Ctrl+V) trực tiếp vào ô cũng tự phân tích ngay.
+      function initQuickCustomerPaste() {
+        const input = document.getElementById('quickCustomerPasteInput');
+        const button = document.getElementById('quickCustomerPasteBtn');
+        if (!input || !button || button.dataset.bound === '1') return;
+        button.dataset.bound = '1';
+
+        const PHONE_RE = /(?<!\d)(?:\+?84|0)(?:[\s().-]*\d){8,10}(?!\d)/;
+        const ADDR_WORDS = /(phuong|xa|quan|huyen|tinh|thanh pho|tp\.?|duong|ngo|hem|thon|ap|to dan pho|khu pho|so nha|chung cu|viet nam)/;
+        const JUNK_LINE = /(ma don|ma dh|order|san pham|ghi chu|note|tong tien|thanh toan|van chuyen|van don|tracking)/;
+
+        // ---- Nhận diện MÃ ĐƠN HÀNG / MÃ VẬN ĐƠN: không cần nhãn hay ký hiệu ----
+        const TRACK_RE = /^(?:SPX[A-Z]{0,3}\d{8,}|(?:GHN|GHTK|JNT|VTP|NJV|LEX|LZD|VNP)[A-Z0-9]{8,}|[A-Z]{2}\d{9}VN)$/i;
+        const ORDER_RE = /^(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,20}$/;  // chữ HOA + số, ví dụ 261127CUK15U
+        const LONG_NUM_RE = /^\d{15,20}$/;                                       // mã đơn dạng số dài (Lazada, TikTok...)
+        const escapeRe = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+        function extractCodes(rawText) {
+          let text = String(rawText || '').replace(/\r/g, '\n');
+          let orderCode = '', trackingCode = '';
+
+          // a) Có nhãn: "Mã đơn hàng: ...", "Order ID ...", "Mã vận đơn: ..."
+          const mOrder = text.match(/(?:mã\s*đơn\s*hàng|mã\s*đơn|mã\s*đh|số\s*đơn\s*hàng|order\s*(?:id|no\.?|number|code))\s*[:：#\-]?\s*([A-Za-z0-9_-]{6,30})/i);
+          if (mOrder) orderCode = mOrder[1];
+          const mTrack = text.match(/(?:mã\s*vận\s*đơn|mã\s*tracking|vận\s*đơn|tracking(?:\s*(?:id|no\.?|number|code))?)\s*[:：#\-]?\s*([A-Za-z0-9_-]{6,30})/i);
+          if (mTrack) trackingCode = mTrack[1];
+
+          // b) Không nhãn: quét từng "từ" trong nội dung dán
+          const tokens = text.split(/[\s,;|()\[\]]+/)
+            .map((t) => t.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, ''))
+            .filter(Boolean);
+          if (!trackingCode) trackingCode = tokens.find((t) => TRACK_RE.test(t)) || '';
+          if (!orderCode) {
+            const cands = tokens.filter((t) => t.toUpperCase() !== String(trackingCode).toUpperCase() &&
+              !TRACK_RE.test(t) && (ORDER_RE.test(t) || LONG_NUM_RE.test(t)));
+            // Ưu tiên mã bắt đầu bằng 6 chữ số ngày (kiểu Shopee: YYMMDD + ký tự)
+            orderCode = cands.find((t) => /^\d{6}[A-Z0-9]{6,}$/.test(t)) || cands[0] || '';
+          }
+
+          // c) Chỉ dán đúng một "từ" (có chữ số, không phải SĐT) → coi là mã đơn hàng
+          const trimmed = text.trim();
+          if (!orderCode && !trackingCode && /^[A-Za-z0-9_-]{6,30}$/.test(trimmed) && /\d/.test(trimmed)) {
+            const pm = trimmed.match(PHONE_RE);
+            if (!(pm && pm[0] === trimmed)) orderCode = trimmed;
+          }
+
+          orderCode = orderCode.toUpperCase();
+          trackingCode = trackingCode.toUpperCase();
+
+          // Bỏ mã (và nhãn đi kèm) khỏi nội dung để không lẫn vào tên / địa chỉ
+          [orderCode, trackingCode].filter(Boolean).forEach((code) => {
+            text = text.replace(new RegExp(escapeRe(code), 'gi'), ' ');
+          });
+          text = text.replace(/(?:mã\s*đơn\s*hàng|mã\s*đơn|mã\s*đh|số\s*đơn\s*hàng|order\s*(?:id|no\.?|number|code)|mã\s*vận\s*đơn|mã\s*tracking|vận\s*đơn|tracking(?:\s*(?:id|no\.?|number|code))?)\s*[:：#\-]?/gi, ' ');
+
+          return { orderCode, trackingCode, rest: text };
+        }
+
+        const normalize = (v) => String(v || '')
+          .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          .replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase().trim();
+
+        const cleanValue = (v) => String(v || '')
+          .replace(/^[\s:：\-–—|,;]+|[\s,;|]+$/g, '')
+          .replace(/\s+/g, ' ').trim();
+
+        const toPhone = (v) => String(v || '').replace(/[^\d+]/g, '').replace(/^\+?84/, '0');
+
+        function parseCustomerText(raw) {
+          const codes = extractCodes(raw);
+          const text = codes.rest;
+          const lines = text.split(/\n/).map(cleanValue).filter(Boolean);
+          let name = '', phone = '', address = '';
+
+          // 1) Số điện thoại Việt Nam (chấp nhận dấu cách / chấm / gạch nối / +84).
+          const phoneMatch = text.match(PHONE_RE);
+          if (phoneMatch) phone = toPhone(phoneMatch[0]);
+
+          // 2) Nhận diện theo nhãn: "Tên: ...", "SĐT: ...", "Địa chỉ: ..."
+          const labelPatterns = [
+            { key: 'name', re: /(?:t[eê]n\s*(?:người\s*nhận|khách\s*hàng|khách)?|người\s*nhận|họ\s*tên|recipient|customer\s*name|name)\s*[:：\-]\s*([^\n|;,]+)/i },
+            { key: 'phone', re: /(?:sđt|sdt|số\s*điện\s*thoại|điện\s*thoại|phone|mobile|tel)\s*[:：\-]\s*((?:\+?84|0)[\d\s().-]{8,})/i },
+            { key: 'address', re: /(?:địa\s*chỉ(?:\s*(?:nhận|giao))?|địa\s*chỉ\s*người\s*nhận|address|giao\s*đến|nơi\s*nhận)\s*[:：\-]\s*([^\n|;]+)/i }
+          ];
+          for (const item of labelPatterns) {
+            const m = text.match(item.re);
+            if (m && m[1]) {
+              const value = cleanValue(m[1]);
+              if (item.key === 'name' && !name) name = value;
+              if (item.key === 'phone' && !phone) phone = toPhone(value);
+              if (item.key === 'address' && !address) address = value;
+            }
+          }
+
+          // 3) Mỗi dòng một trường kiểu "Tên - ...", "Địa chỉ - ..."
+          for (const line of lines) {
+            const n = normalize(line);
+            const val = cleanValue(line.replace(/^[^:：\-–—]{1,45}[:：\-–—]\s*/, ''));
+            if (!name && /^(ten|ho ten|nguoi nhan|ten nguoi nhan|ten khach hang|customer name)\b/.test(n) && val !== line) name = val;
+            if (!address && /^(dia chi|dia chi nhan|dia chi giao|address|giao den|noi nhan)\b/.test(n) && val !== line) address = val;
+          }
+
+          // 4) Không có nhãn: thường là Tên / SĐT / Địa chỉ trên từng dòng (địa chỉ có thể nhiều dòng).
+          const hasPhone = (line) => PHONE_RE.test(line);
+          const nonPhoneLines = lines.filter((line) => !hasPhone(line) && !JUNK_LINE.test(normalize(line)));
+          if (!name) {
+            name = nonPhoneLines.find((line) => {
+              const n = normalize(line);
+              return line !== address && !/\d/.test(line) && !line.includes(',') &&
+                line.length <= 50 && line.split(/\s+/).length <= 6 &&
+                !/(dia chi|address|so dien thoai|sdt|phone)/.test(n) && !ADDR_WORDS.test(n);
+            }) || '';
+          }
+          if (!address) {
+            const rest = nonPhoneLines.filter((line) => line !== name && !/^(ten|ho ten|nguoi nhan|sdt|so dien thoai|dien thoai|phone)\b/.test(normalize(line)));
+            address = rest.map(cleanValue)
+              .filter((l) => l.length >= 4 && (phone || l.includes(',') || ADDR_WORDS.test(normalize(l))))
+              .join(', ');
+          }
+
+          // 5) Tất cả nằm trên một dòng: "Tên 0987654321 Địa chỉ" hoặc "Tên, SĐT, Địa chỉ"
+          if ((!name || !address) && phoneMatch) {
+            const idx = text.indexOf(phoneMatch[0]);
+            const sameLine = text.slice(text.lastIndexOf('\n', idx - 1) + 1, (text.indexOf('\n', idx) + 1 || text.length + 1) - 1);
+            const pIdx = sameLine.indexOf(phoneMatch[0]);
+            const before = cleanValue(sameLine.slice(0, pIdx).replace(/(?:sđt|sdt|số điện thoại|điện thoại|phone|tel)\s*[:：\-]?\s*$/i, ''));
+            const after = cleanValue(sameLine.slice(pIdx + phoneMatch[0].length));
+            if (!name && before && !/\d/.test(before) && before.length <= 60) name = before;
+            if (!address && after) {
+              if (!name && !before) {
+                const parts = after.split(/\s*[|;,–—]\s*|\s-\s/);
+                if (parts.length > 1 && parts[0].length <= 50 && !/\d/.test(parts[0])) {
+                  name = cleanValue(parts.shift());
+                  address = cleanValue(parts.join(', '));
+                } else {
+                  address = after;
+                }
+              } else {
+                address = after;
+              }
+            }
+          }
+
+          return { orderCode: codes.orderCode, trackingCode: codes.trackingCode, name: cleanValue(name), phone, address: cleanValue(address) };
+        }
+
+        function setField(id, value) {
+          const el = document.getElementById(id);
+          if (!el || !value) return false;
+          el.value = value;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }
+
+        function autoGrow() {
+          input.style.height = 'auto';
+          input.style.height = Math.min(input.scrollHeight, 224) + 'px';
+        }
+
+        function runAutoFill(raw) {
+          const parsed = parseCustomerText(raw);
+          const isBuyer = typeof selectedFormRole !== 'undefined' && selectedFormRole === 'buyer';
+          const done = [];       // các mục đã điền
+          const missing = [];    // thông tin khách còn thiếu
+
+          // Mã đơn hàng: dùng chung cho cả Người bán và Người mua
+          if (setField('fieldOrderCode', parsed.orderCode)) done.push('mã đơn hàng');
+
+          if (!isBuyer) {
+            if (setField('fieldProductTrackingCode', parsed.trackingCode)) done.push('mã vận đơn');
+
+            const cust = [
+              ['tên', setField('fieldCustomerName', parsed.name)],
+              ['SĐT', setField('fieldCustomerPhone', parsed.phone)],
+              ['địa chỉ', setField('fieldCustomerAddress', parsed.address)]
+            ];
+            cust.forEach(([label, ok]) => (ok ? done.push(label) : missing.push(label)));
+          }
+
+          if (typeof refreshAllClearButtons === 'function') refreshAllClearButtons();
+
+          const customerHit = !isBuyer && missing.length < 3;
+          const customerPartial = customerHit && missing.length > 0;
+
+          if (!done.length) {
+            showToast(isBuyer
+              ? 'Chưa nhận diện được mã đơn hàng. Hãy dán mã dạng 261127CUK15U.'
+              : 'Chưa nhận diện được thông tin. Hãy dán mã đơn hàng, hoặc Tên, SĐT, Địa chỉ (mỗi mục một dòng).', 'error');
+          } else if (customerPartial) {
+            showToast(`Đã tự điền: ${done.join(', ')}. Còn thiếu: ${missing.join(', ')}.`);
+          } else {
+            showToast(`Đã tự điền ${done.join(', ')}. Hãy kiểm tra lại trước khi lưu.`);
+            input.value = '';       // xóa ô để lần sau bấm nút sẽ đọc nội dung mới từ clipboard
+            autoGrow();
+          }
+          return done.length;
+        }
+
+        button.addEventListener('click', async () => {
+          let raw = String(input.value || '').trim();
+
+          // Ô đang trống → tự dán từ clipboard.
+          if (!raw) {
+            button.disabled = true;
+            try {
+              if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('no-clipboard');
+              raw = String(await navigator.clipboard.readText() || '').trim();
+              if (raw) { input.value = raw; autoGrow(); }
+            } catch (err) {
+              button.disabled = false;
+              input.focus();
+              showToast('Trình duyệt chưa cho đọc clipboard. Hãy dán (Ctrl+V) nội dung vào ô rồi bấm lại.', 'error');
+              return;
+            }
+            button.disabled = false;
+            if (!raw) {
+              showToast('Clipboard đang trống. Hãy sao chép thông tin khách hàng trước.', 'error');
+              input.focus();
+              return;
+            }
+          }
+          runAutoFill(raw);
+        });
+
+        // Dán thẳng vào ô → tự nhận diện luôn, không cần bấm nút.
+        input.addEventListener('paste', () => {
+          setTimeout(() => {
+            autoGrow();
+            const raw = String(input.value || '').trim();
+            if (raw) runAutoFill(raw);
+          }, 0);
+        });
+        input.addEventListener('input', autoGrow);
+      }
+
+      // Nhập dữ liệu từ Excel. Hỗ trợ các cột xuất ra bởi chính sổ bán hàng.
+      function initExcelImport() {
+        const trigger = document.getElementById('importExcelBtn');
+        const fileInput = document.getElementById('importExcelFile');
+        if (!trigger || !fileInput) return;
+        trigger.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', async () => {
+          const file = fileInput.files && fileInput.files[0];
+          if (!file) return;
+          try {
+            if (!window.XLSX) throw new Error('Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng rồi tải lại trang.');
+            const data = await file.arrayBuffer();
+            const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+            if (!rows.length) throw new Error('File Excel không có dữ liệu.');
+            const key = (v) => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g,'d').replace(/[^a-z0-9]/g,'');
+            const get = (row, aliases, fallback='') => {
+              for (const [k,v] of Object.entries(row)) if (aliases.includes(key(k)) && v !== '') return v;
+              return fallback;
+            };
+            const num = (v) => {
+              if (typeof v === 'number') return v;
+              const cleaned = String(v || '').replace(/[^\d-]/g, '');
+              return cleaned ? Number(cleaned) : 0;
+            };
+            const imported = [];
+            rows.forEach((r, i) => {
+              const productName = String(get(r, ['tensanpham','sanpham','productname','tenhang'])).trim();
+              if (!productName) return;
+              const roleText = key(get(r, ['vaitro','role'], 'nguoiban'));
+              const role = roleText.includes('mua') || roleText === 'buyer' ? 'buyer' : 'seller';
+              const platformText = key(get(r, ['santmdt','san','platform'], 'shopee'));
+              const platform = platformText.includes('lazada') ? 'lazada' : (platformText.includes('tiktok') ? 'tiktok' : 'shopee');
+              const costPrice = num(get(r, ['gianhap','costprice']));
+              const sellPrice = role === 'buyer' ? 0 : num(get(r, ['giabancho khach','giabanchokhach','sellprice']));
+              const shippingFee = role === 'buyer' ? 0 : num(get(r, ['phiship','shippingfee']));
+              const coinCashback = num(get(r, ['hoanxu','coin cashback','coincashback']));
+              const commissionAmount = num(get(r, ['tienhoahongnhanduoc','tienhoahong','commissionamount']));
+              const priceDiffProfit = num(get(r, ['tienlaichenhlech','laichenhlech','pricediffprofit']));
+              const metrics = calculateMetrics({ costPrice, sellPrice, shippingFee, coinCashback, commissionAmount, priceDiffProfit }, role);
+              const status = String(get(r, ['trangthaidonhang','trangthai','orderstatus'], 'Đang giao'));
+              imported.push({
+                id: `order_import_${Date.now()}_${i}_${Math.random().toString(36).slice(2,7)}`,
+                role, platform,
+                orderCode: String(get(r, ['madonhang','ordercode'])).trim().toUpperCase(),
+                productName, costPrice: metrics.costPrice, sellPrice: metrics.sellPrice,
+                shippingFee: metrics.shippingFee, coinCashback: metrics.coinCashback,
+                commissionAmount: metrics.commissionAmount, commissionRate: metrics.commissionRate,
+                priceDiffProfit: metrics.priceDiffProfit, netProfit: metrics.netProfit,
+                customerName: role === 'buyer' ? '' : String(get(r, ['tenkhachhang','tenkhach','customername'])),
+                customerAddress: role === 'buyer' ? '' : String(get(r, ['diachinhan','diachi','customeraddress'])),
+                customerPhone: role === 'buyer' ? '' : String(get(r, ['sdt','sodienthoai','customerphone'])),
+                customerType: role === 'buyer' ? '' : String(get(r, ['phanloaikh','customertype'])),
+                orderDate: role === 'buyer' ? '' : String(get(r, ['thoigiandathang','thoigiandat','orderdate'])),
+                orderStatus: role === 'buyer' ? '' : status,
+                trackingCode: role === 'buyer' ? '' : String(get(r, ['mavandon','trackingcode'])).toUpperCase(),
+                trackingNote: role === 'buyer' ? '' : String(get(r, ['ghichugiaohang','ghichu','trackingnote']))
+              });
+            });
+            if (!imported.length) throw new Error('Không tìm thấy dòng đơn hàng hợp lệ. Cần có cột Tên sản phẩm.');
+            orders = [...imported, ...orders];
+            saveOrdersToStorage();
+            renderSpreadsheet();
+            showToast(`Đã nhập thành công ${imported.length} đơn hàng từ Excel.`);
+          } catch (err) {
+            console.error(err);
+            showToast(err.message || 'Không thể đọc file Excel.', 'error');
+          } finally {
+            fileInput.value = '';
+          }
+        });
+      }
+
+      // Nút lên đầu trang: chỉ hiện khi người dùng cuộn xuống.
+      function initBackToTop() {
+        const btn = document.getElementById('backToTopBtn');
+        if (!btn || btn.dataset.bound === '1') return;
+        btn.dataset.bound = '1';
+
+        // Dùng cả window và các vùng cuộn bên trong để không phụ thuộc cách trình duyệt cuộn trang.
+        const getScrollAmount = () => {
+          const pageY = Math.max(
+            window.scrollY || 0,
+            document.documentElement.scrollTop || 0,
+            document.body.scrollTop || 0
+          );
+          let innerY = 0;
+          document.querySelectorAll('.sheet-scroll, [data-scroll-container]').forEach(el => {
+            if (el.scrollHeight > el.clientHeight + 5) innerY = Math.max(innerY, el.scrollTop || 0);
+          });
+          return Math.max(pageY, innerY);
+        };
+
+        const update = () => {
+          const visible = getScrollAmount() > 250;
+          btn.classList.toggle('hidden', !visible);
+          btn.classList.toggle('flex', visible);
+          // Inline display đảm bảo nút vẫn hiện nếu CSS của giao diện ghi đè class.
+          btn.style.display = visible ? 'flex' : 'none';
+          btn.style.position = 'fixed';
+          btn.style.zIndex = '99999';
+          btn.style.pointerEvents = 'auto';
+        };
+
+        window.addEventListener('scroll', update, { passive: true });
+        document.addEventListener('scroll', update, true);
+        window.addEventListener('resize', update, { passive: true });
+        btn.addEventListener('click', () => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          document.documentElement.scrollTo({ top: 0, behavior: 'smooth' });
+          document.body.scrollTo({ top: 0, behavior: 'smooth' });
+          document.querySelectorAll('.sheet-scroll, [data-scroll-container]').forEach(el => {
+            el.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+          setTimeout(update, 350);
+        });
+        update();
+      }
+
+
       function initApp() {
+        initBackToTop();
+        initQuickCustomerPaste();
+        initExcelImport();
         initThemeToggle();
         loadStateFromStorage();
         initClearableInputs();
