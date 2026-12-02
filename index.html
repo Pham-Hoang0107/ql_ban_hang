@@ -1529,7 +1529,7 @@
 
             <!-- 14. Thời gian đặt hàng / Mốc Sale -->
             <div>
-              <label for="filterOrderDate" class="block text-[11px] font-semibold text-slate-600 mb-1">14. Thời gian đặt / Mốc Sale</label>
+              <label for="filterOrderDate" class="block text-[11px] font-semibold text-slate-600 mb-1">14. Thời gian bán / Mốc Sale</label>
               <div class="clearable-wrap">
                 <input
                   type="text"
@@ -1890,6 +1890,9 @@
                   />
                   <button type="button" data-clear-target="fieldProductOrderDate" title="Xóa thời gian" class="clear-x-btn has-right-icon hidden-x">×</button>
                 </div>
+                <span id="formSaleMilestoneBadge" class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                  Mốc Sale: Chưa chọn thời gian đặt
+                </span>
               </div>
             </div>
           </div>
@@ -2399,7 +2402,7 @@
             </button>
           </div>
           <p class="text-xs text-slate-500 mb-3">
-            Hệ thống tự chia nhóm Mốc Sale (Ngày đôi 1.1..12.12 hoặc đợt 1-10, 11-20, 21-cuối tháng) dựa trên ngày này
+            Đây là thời gian đơn được bán cho khách, không dùng để chia Mốc Sale (Mốc Sale tính theo “Thời gian đặt” của đơn đặt mua ở trên)
           </p>
           <div class="flex flex-wrap items-center gap-3">
             <div class="clearable-wrap w-full sm:w-auto">
@@ -2410,9 +2413,6 @@
               />
               <button type="button" data-clear-target="fieldOrderDate" title="Xóa thời gian" class="clear-x-btn has-right-icon hidden-x">×</button>
             </div>
-            <span id="formSaleMilestoneBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-              Mốc Sale: Chưa chọn ngày
-            </span>
           </div>
         </div>
 
@@ -2727,6 +2727,10 @@
         return `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}${timePart ? ' ' + timePart : ''}`;
       }
 
+      // Mốc Sale được tính theo THỜI GIAN ĐẶT MUA (purchaseOrderDate) của đơn,
+      // KHÔNG liên quan tới thời gian đơn được bán cho khách (orderDate).
+      const SPLIT_DOUBLE_DAY_MILESTONES = false;
+
       function getSaleMilestoneInfo(isoLocal, role = 'seller') {
         if (!isoLocal) {
           if (role === 'buyer') {
@@ -2740,7 +2744,7 @@
           }
           return {
             key: 'NO_DATE',
-            label: 'Chưa ghi thời gian đặt',
+            label: 'Chưa ghi thời gian đặt mua',
             shortTag: 'Chưa có ngày',
             isDoubleDay: false,
             sortOrder: -1,
@@ -2752,7 +2756,7 @@
         if (pieces.length !== 3) {
           return {
             key: 'NO_DATE',
-            label: 'Chưa ghi thời gian đặt',
+            label: 'Chưa ghi thời gian đặt mua',
             shortTag: 'Chưa có ngày',
             isDoubleDay: false,
             sortOrder: -1,
@@ -2766,15 +2770,16 @@
         if (isNaN(year) || isNaN(month) || isNaN(day)) {
           return {
             key: 'NO_DATE',
-            label: 'Chưa ghi thời gian đặt',
+            label: 'Chưa ghi thời gian đặt mua',
             shortTag: 'Chưa có ngày',
             isDoubleDay: false,
             sortOrder: -1,
           };
         }
 
-        // 1. Tách riêng các Ngày đôi (ví dụ 1.1, 11.11, 12.12)
-        if (day === month) {
+        // 1. (Tùy chọn) Tách riêng các Ngày đôi (1.1, 11.11, 12.12...). Mặc định TẮT:
+        //    mốc sale chỉ chia 3 đợt: 1-10, 11-20, 21-cuối tháng (28/29/30/31).
+        if (SPLIT_DOUBLE_DAY_MILESTONES && day === month) {
           const tag = `${day}.${month}`;
           return {
             key: `${year}-DOUBLE-${tag}`,
@@ -2898,7 +2903,7 @@
             // Hai bộ trường độc lập: chỉ cập nhật phần xem trước của đơn giao khách
             if (targetId === 'fieldTrackingCode') {
               updateFormTrackingPreview();
-            } else if (targetId === 'fieldOrderDate') {
+            } else if (targetId === 'fieldProductOrderDate') {
               updateFormSaleMilestonePreview();
             }
 
@@ -3513,14 +3518,15 @@
       }
 
       function updateFormSaleMilestonePreview() {
-        const dateVal = document.getElementById('fieldOrderDate').value;
+        const dateVal = document.getElementById('fieldProductOrderDate').value;
         const badge = document.getElementById('formSaleMilestoneBadge');
         if (!badge) return;
         const ms = getSaleMilestoneInfo(dateVal);
         badge.textContent = `Mốc Sale: ${ms.shortTag}`;
         if (ms.isDoubleDay) {
           badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200';
-        } else if (ms.key === 'NO_DATE') {
+        } else if (ms.key === 'NO_DATE' || ms.key === 'BUYER_NO_DATE') {
+          badge.textContent = 'Mốc Sale: Chưa chọn thời gian đặt';
           badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
         } else {
           badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-100 text-[#673ab7]';
@@ -3827,11 +3833,11 @@
             return false;
           }
 
-          const effectiveDate = itemRole === 'buyer' ? '' : item.orderDate;
-          const formattedTime = formatOrderDateTimeDisplay(effectiveDate).toLowerCase();
-          const milestone = getSaleMilestoneInfo(effectiveDate, itemRole);
+          const saleDate = itemRole === 'buyer' ? '' : item.orderDate;
+          const formattedTime = formatOrderDateTimeDisplay(saleDate).toLowerCase();
+          const milestone = getSaleMilestoneInfo(item.purchaseOrderDate, itemRole);
           const milestoneText = `${milestone.label} ${milestone.shortTag}`.toLowerCase();
-          const combinedTimeHaystack = `${formattedTime} ${(effectiveDate || '').toLowerCase()} ${milestoneText}`;
+          const combinedTimeHaystack = `${formattedTime} ${(saleDate || '').toLowerCase()} ${milestoneText}`;
           const purchaseTimeHaystack = `${formatOrderDateTimeDisplay(item.purchaseOrderDate)} ${item.purchaseOrderDate || ''}`.toLowerCase();
 
           if (filters.productName) {
@@ -3899,10 +3905,10 @@
           return true;
         });
 
-        // Sắp xếp theo thời gian đặt hàng giảm dần
+        // Sắp xếp theo thời gian ĐẶT MUA giảm dần (cùng cơ sở với Mốc Sale)
         const sortedOrders = [...filteredOrders].sort((a, b) => {
-          const da = a.role === 'buyer' ? '' : a.orderDate || '';
-          const db = b.role === 'buyer' ? '' : b.orderDate || '';
+          const da = a.purchaseOrderDate || '';
+          const db = b.purchaseOrderDate || '';
           if (da === db) return 0;
           if (!da) return 1;
           if (!db) return -1;
@@ -3965,7 +3971,7 @@
         const milestoneStats = {};
         sortedOrders.forEach((o) => {
           const itemRole = o.role === 'buyer' ? 'buyer' : 'seller';
-          const ms = getSaleMilestoneInfo(itemRole === 'buyer' ? '' : o.orderDate, itemRole);
+          const ms = getSaleMilestoneInfo(o.purchaseOrderDate, itemRole);
           if (!milestoneStats[ms.key]) {
             milestoneStats[ms.key] = { count: 0, profit: 0 };
           }
@@ -3980,7 +3986,7 @@
         sortedOrders.forEach((item, idx) => {
           const itemRole = item.role === 'buyer' ? 'buyer' : 'seller';
           const isBuyer = itemRole === 'buyer';
-          const milestone = getSaleMilestoneInfo(isBuyer ? '' : item.orderDate, itemRole);
+          const milestone = getSaleMilestoneInfo(item.purchaseOrderDate, itemRole);
 
           if (milestone.key !== lastMilestoneKey) {
             if (lastMilestoneKey !== null) {
@@ -4774,7 +4780,7 @@
         orderList.forEach((o, i) => {
           const isBuyer = o.role === 'buyer';
           const pMeta = getPlatformMeta(o.platform);
-          const ms = getSaleMilestoneInfo(isBuyer ? '' : o.orderDate, isBuyer ? 'buyer' : 'seller');
+          const ms = getSaleMilestoneInfo(o.purchaseOrderDate, isBuyer ? 'buyer' : 'seller');
           lines.push(
             [
               i + 1,
@@ -5465,14 +5471,21 @@
         mainTrackEl.addEventListener('input', updateFormTrackingPreview);
         mainDateEl.addEventListener('change', () => {
           refreshClearButtonVisibility('fieldOrderDate');
-          updateFormSaleMilestonePreview();
         });
+
+        // Mốc Sale xem trước theo Thời gian đặt (đơn đặt mua)
+        const purchaseDateEl = document.getElementById('fieldProductOrderDate');
+        ['change', 'input'].forEach((evt) =>
+          purchaseDateEl.addEventListener(evt, () => {
+            refreshClearButtonVisibility('fieldProductOrderDate');
+            updateFormSaleMilestonePreview();
+          })
+        );
 
         // Nút lấy giờ hiện tại (mục 14 - thời gian đặt đơn giao khách)
         document.getElementById('setCurrentTimeBtn').addEventListener('click', () => {
           mainDateEl.value = getCurrentDateTimeLocal();
           refreshClearButtonVisibility('fieldOrderDate');
-          updateFormSaleMilestonePreview();
           showToast('Đã cập nhật thời gian hiện tại!', 'info');
         });
 
