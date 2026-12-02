@@ -1840,7 +1840,7 @@
         <div class="mt-4 pt-3.5 border-t border-slate-100">
           <div class="bg-slate-50/90 border border-slate-200/90 rounded-lg p-3">
             <div class="text-xs font-semibold text-slate-700 mb-2">
-              Thông tin phụ hiển thị ngay dưới Tên sản phẩm <span class="font-normal text-slate-400">(Tùy chọn — ghi hoặc bỏ trống đều được)</span>
+              Thông tin phụ hiển thị ngay dưới Tên sản phẩm <span class="font-normal text-slate-400">(Đơn bạn đặt mua trên sàn — dùng cho cả Người mua & Người bán, ghi hoặc bỏ trống đều được)</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <!-- Ô nhỏ 1: Mã đơn hàng -->
@@ -1860,8 +1860,8 @@
                 </div>
               </div>
 
-              <!-- Ô nhỏ 2: Mã vận đơn (đồng bộ 2 chiều với mục 15 - ẩn khi là Người mua) -->
-              <div class="seller-only-field">
+              <!-- Ô nhỏ 2: Mã vận đơn (đơn đặt mua - hiện cho cả Người mua & Người bán) -->
+              <div>
                 <label for="fieldProductTrackingCode" class="block text-[11px] font-medium text-slate-600 mb-1">
                   Mã vận đơn
                 </label>
@@ -1877,8 +1877,8 @@
                 </div>
               </div>
 
-              <!-- Ô nhỏ 3: Thời gian đặt (đồng bộ 2 chiều với mục 13 - ẩn khi là Người mua) -->
-              <div class="seller-only-field">
+              <!-- Ô nhỏ 3: Thời gian đặt (đơn đặt mua - hiện cho cả Người mua & Người bán) -->
+              <div>
                 <label for="fieldProductOrderDate" class="block text-[11px] font-medium text-slate-600 mb-1">
                   Thời gian đặt
                 </label>
@@ -2895,34 +2895,10 @@
             input.value = '';
             refreshClearButtonVisibility(targetId);
 
-            // Đồng bộ 2 chiều cho các ô phụ dưới Tên sản phẩm
-            if (targetId === 'fieldProductTrackingCode') {
-              const mainTrack = document.getElementById('fieldTrackingCode');
-              if (mainTrack) {
-                mainTrack.value = '';
-                refreshClearButtonVisibility('fieldTrackingCode');
-                updateFormTrackingPreview();
-              }
-            } else if (targetId === 'fieldTrackingCode') {
-              const subTrack = document.getElementById('fieldProductTrackingCode');
-              if (subTrack) {
-                subTrack.value = '';
-                refreshClearButtonVisibility('fieldProductTrackingCode');
-              }
+            // Hai bộ trường độc lập: chỉ cập nhật phần xem trước của đơn giao khách
+            if (targetId === 'fieldTrackingCode') {
               updateFormTrackingPreview();
-            } else if (targetId === 'fieldProductOrderDate') {
-              const mainDate = document.getElementById('fieldOrderDate');
-              if (mainDate) {
-                mainDate.value = '';
-                refreshClearButtonVisibility('fieldOrderDate');
-                updateFormSaleMilestonePreview();
-              }
             } else if (targetId === 'fieldOrderDate') {
-              const subDate = document.getElementById('fieldProductOrderDate');
-              if (subDate) {
-                subDate.value = '';
-                refreshClearButtonVisibility('fieldProductOrderDate');
-              }
               updateFormSaleMilestonePreview();
             }
 
@@ -3856,9 +3832,10 @@
           const milestone = getSaleMilestoneInfo(effectiveDate, itemRole);
           const milestoneText = `${milestone.label} ${milestone.shortTag}`.toLowerCase();
           const combinedTimeHaystack = `${formattedTime} ${(effectiveDate || '').toLowerCase()} ${milestoneText}`;
+          const purchaseTimeHaystack = `${formatOrderDateTimeDisplay(item.purchaseOrderDate)} ${item.purchaseOrderDate || ''}`.toLowerCase();
 
           if (filters.productName) {
-            const haystack = `${item.productName || ''} ${item.orderCode || ''} ${
+            const haystack = `${item.productName || ''} ${item.orderCode || ''} ${item.purchaseTrackingCode || ''} ${
               itemRole === 'seller' ? item.trackingCode || '' : ''
             }`.toLowerCase();
             if (!haystack.includes(filters.productName)) return false;
@@ -3911,11 +3888,11 @@
           }
           if (
             filters.subTrackingCode &&
-            !(itemRole === 'buyer' ? '' : item.trackingCode || '').toLowerCase().includes(filters.subTrackingCode)
+            !(item.purchaseTrackingCode || '').toLowerCase().includes(filters.subTrackingCode)
           ) {
             return false;
           }
-          if (filters.subOrderTime && !combinedTimeHaystack.includes(filters.subOrderTime)) {
+          if (filters.subOrderTime && !purchaseTimeHaystack.includes(filters.subOrderTime)) {
             return false;
           }
 
@@ -4069,6 +4046,8 @@
           const cleanTrackCode = isBuyer ? '' : (item.trackingCode || '').trim().toUpperCase();
           const carrier = detectShippingCarrier(cleanTrackCode);
           const formattedOrderTime = isBuyer ? '' : formatOrderDateTimeDisplay(item.orderDate);
+          const purchaseTrack = (item.purchaseTrackingCode || '').trim().toUpperCase();
+          const purchaseTime = formatOrderDateTimeDisplay(item.purchaseOrderDate);
           const diffVal = Number(item.priceDiffProfit) || 0;
 
           // Cụm thành phần nhỏ hiển thị ngay dưới Tên sản phẩm
@@ -4080,22 +4059,22 @@
               </span>
             `);
           }
-          if (!isBuyer && cleanTrackCode) {
+          if (purchaseTrack) {
             subMetaBadges.push(`
               <button
                 type="button"
-                data-copy-tracking="${escapeHTML(cleanTrackCode)}"
+                data-copy-tracking="${escapeHTML(purchaseTrack)}"
                 title="Bấm sao chép mã vận đơn"
                 class="inline-flex items-center gap-1 text-[11px] font-mono text-blue-700 bg-blue-50/80 hover:bg-blue-100 px-1.5 py-0.5 rounded border border-blue-200/80 cursor-pointer"
               >
-                <span class="text-blue-400 font-sans">VĐ:</span>${escapeHTML(cleanTrackCode)}
+                <span class="text-blue-400 font-sans">VĐ:</span>${escapeHTML(purchaseTrack)}
               </button>
             `);
           }
-          if (!isBuyer && formattedOrderTime) {
+          if (purchaseTime) {
             subMetaBadges.push(`
               <span class="inline-flex items-center gap-1 text-[11px] text-slate-600 bg-purple-50/70 px-1.5 py-0.5 rounded border border-purple-200/70">
-                <span class="text-slate-400">Đặt:</span>${escapeHTML(formattedOrderTime)}
+                <span class="text-slate-400">Đặt:</span>${escapeHTML(purchaseTime)}
               </span>
             `);
           }
@@ -4406,9 +4385,9 @@
           document.getElementById('fieldCustomerPhone').value = orderObj.customerPhone || '';
           document.getElementById('fieldCustomerType').value = orderObj.customerType || '';
           document.getElementById('fieldOrderDate').value = orderObj.orderDate || defaultTime;
-          document.getElementById('fieldProductOrderDate').value = orderObj.orderDate || defaultTime;
+        document.getElementById('fieldProductOrderDate').value = orderObj.purchaseOrderDate || '';
           document.getElementById('fieldTrackingCode').value = orderObj.trackingCode || '';
-          document.getElementById('fieldProductTrackingCode').value = orderObj.trackingCode || '';
+        document.getElementById('fieldProductTrackingCode').value = orderObj.purchaseTrackingCode || '';
           document.getElementById('fieldTrackingNote').value = orderObj.trackingNote || '';
           setSelectedFormOrderStatus(orderObj.orderStatus || 'Đang giao');
           setFormPlatform(itemPlatform);
@@ -4493,6 +4472,8 @@
           : (document.getElementById('fieldTrackingCode').value || '').trim().toUpperCase();
         const trackingNote = isBuyer ? '' : (document.getElementById('fieldTrackingNote').value || '').trim();
         const orderDate = isBuyer ? '' : (document.getElementById('fieldOrderDate').value || '').trim();
+        const purchaseTrackingCode = (document.getElementById('fieldProductTrackingCode').value || '').trim().toUpperCase();
+        const purchaseOrderDate = (document.getElementById('fieldProductOrderDate').value || '').trim();
         let orderStatus = isBuyer ? '' : getSelectedFormOrderStatus();
 
         if (!isBuyer && trackingNote.toLowerCase().includes('thành công') && orderStatus !== 'Đã giao') {
@@ -4505,6 +4486,8 @@
           role: selectedFormRole,
           platform: selectedFormPlatform || 'shopee',
           orderCode,
+          purchaseTrackingCode,
+          purchaseOrderDate,
           productName,
           costPrice: metrics.costPrice,
           sellPrice: metrics.sellPrice,
@@ -4761,6 +4744,8 @@
           'Sàn TMĐT',
           'Mốc Sale',
           'Mã đơn hàng',
+          'Mã vận đơn đặt mua',
+          'Thời gian đặt mua',
           'Tên sản phẩm',
           'Giá nhập',
           'Giá bán cho khách',
@@ -4797,6 +4782,8 @@
               pMeta.label,
               ms.shortTag,
               o.orderCode || '',
+              o.purchaseTrackingCode || '',
+              formatOrderDateTimeDisplay(o.purchaseOrderDate),
               o.productName || '',
               o.costPrice || 0,
               isBuyer ? 'X' : o.sellPrice || 0,
@@ -5217,13 +5204,19 @@
 
           mark(setField('fieldOrderCode', parsed.orderCode), 'mã đơn hàng');
 
-          if (!isBuyer) {
-            mark(setField('fieldProductTrackingCode', parsed.trackingCode), 'mã vận đơn');
-            if (isRow && parsed.orderDate) {
-              const dEl = document.getElementById('fieldOrderDate');
-              if (dEl) dEl.value = parsed.orderDate;
-              mark(setField('fieldProductOrderDate', parsed.orderDate), 'thời gian đặt');
+          // Mã vận đơn / thời gian đặt: dán dòng bảng của Người bán -> đơn giao khách (mục 14, 16);
+          // còn lại (tin nhắn từ sàn, hoặc Người mua) -> đơn đặt mua (ô nhỏ dưới Tên sản phẩm)
+          const toSellerBlock = isRow && !isBuyer;
+          mark(setField(toSellerBlock ? 'fieldTrackingCode' : 'fieldProductTrackingCode', parsed.trackingCode), 'mã vận đơn');
+          if (isRow && parsed.orderDate) {
+            const dEl = document.getElementById(toSellerBlock ? 'fieldOrderDate' : 'fieldProductOrderDate');
+            if (dEl) {
+              dEl.value = parsed.orderDate;
+              dEl.dispatchEvent(new Event('change', { bubbles: true }));
+              done.push('thời gian đặt');
             }
+          }
+          if (!isBuyer) {
             [
               ['tên', 'fieldCustomerName', parsed.name],
               ['SĐT', 'fieldCustomerPhone', parsed.phone],
@@ -5314,6 +5307,12 @@
               const cleaned = String(v || '').replace(/[^\d-]/g, '');
               return cleaned ? Number(cleaned) : 0;
             };
+            const toIso = (v) => {
+              const s = String(v || '').trim();
+              const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/);
+              if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}T${(m[4] || '00').padStart(2, '0')}:${m[5] || '00'}`;
+              return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 16) : '';
+            };
             const imported = [];
             rows.forEach((r, i) => {
               const productName = String(get(r, ['tensanpham','sanpham','productname','tenhang'])).trim();
@@ -5334,6 +5333,8 @@
                 id: `order_import_${Date.now()}_${i}_${Math.random().toString(36).slice(2,7)}`,
                 role, platform,
                 orderCode: String(get(r, ['madonhang','ordercode'])).trim().toUpperCase(),
+                purchaseTrackingCode: String(get(r, ['mavandondatmua','purchasetrackingcode'])).trim().toUpperCase(),
+                purchaseOrderDate: toIso(get(r, ['thoigiandatmua','purchaseorderdate'])),
                 productName, costPrice: metrics.costPrice, sellPrice: metrics.sellPrice,
                 shippingFee: metrics.shippingFee, coinCashback: metrics.coinCashback,
                 commissionAmount: metrics.commissionAmount, commissionRate: metrics.commissionRate,
@@ -5342,7 +5343,7 @@
                 customerAddress: role === 'buyer' ? '' : String(get(r, ['diachinhan','diachi','customeraddress'])),
                 customerPhone: role === 'buyer' ? '' : String(get(r, ['sdt','sodienthoai','customerphone'])),
                 customerType: role === 'buyer' ? '' : String(get(r, ['phanloaikh','customertype'])),
-                orderDate: role === 'buyer' ? '' : String(get(r, ['thoigiandathang','thoigiandat','orderdate'])),
+                orderDate: role === 'buyer' ? '' : toIso(get(r, ['thoigiandathang','thoigiandat','orderdate'])),
                 orderStatus: role === 'buyer' ? '' : status,
                 trackingCode: role === 'buyer' ? '' : String(get(r, ['mavandon','trackingcode'])).toUpperCase(),
                 trackingNote: role === 'buyer' ? '' : String(get(r, ['ghichugiaohang','ghichu','trackingnote']))
@@ -5455,42 +5456,22 @@
           showToast('Đã làm mới toàn bộ câu trả lời trên biểu mẫu', 'info');
         });
 
-        // Đồng bộ 2 chiều giữa 2 ô nhỏ dưới Tên sản phẩm và mục 14, 16
-        const subTrackEl = document.getElementById('fieldProductTrackingCode');
+        // Hai bộ trường ĐỘC LẬP (không còn đồng bộ):
+        //  (a) 3 ô nhỏ dưới Tên sản phẩm = thông tin ĐƠN ĐẶT MUA (cả Người mua & Người bán)
+        //  (b) Mục 14 & 16 = đơn GIAO CHO KHÁCH (chỉ Người bán)
         const mainTrackEl = document.getElementById('fieldTrackingCode');
-
-        subTrackEl.addEventListener('input', () => {
-          mainTrackEl.value = subTrackEl.value;
-          refreshClearButtonVisibility('fieldTrackingCode');
-          updateFormTrackingPreview();
-        });
-        mainTrackEl.addEventListener('input', () => {
-          subTrackEl.value = mainTrackEl.value;
-          refreshClearButtonVisibility('fieldProductTrackingCode');
-          updateFormTrackingPreview();
-        });
-
-        const subDateEl = document.getElementById('fieldProductOrderDate');
         const mainDateEl = document.getElementById('fieldOrderDate');
 
-        subDateEl.addEventListener('change', () => {
-          mainDateEl.value = subDateEl.value;
-          refreshClearButtonVisibility('fieldOrderDate');
-          updateFormSaleMilestonePreview();
-        });
+        mainTrackEl.addEventListener('input', updateFormTrackingPreview);
         mainDateEl.addEventListener('change', () => {
-          subDateEl.value = mainDateEl.value;
-          refreshClearButtonVisibility('fieldProductOrderDate');
+          refreshClearButtonVisibility('fieldOrderDate');
           updateFormSaleMilestonePreview();
         });
 
-        // Nút lấy giờ hiện tại
+        // Nút lấy giờ hiện tại (mục 14 - thời gian đặt đơn giao khách)
         document.getElementById('setCurrentTimeBtn').addEventListener('click', () => {
-          const nowStr = getCurrentDateTimeLocal();
-          mainDateEl.value = nowStr;
-          subDateEl.value = nowStr;
+          mainDateEl.value = getCurrentDateTimeLocal();
           refreshClearButtonVisibility('fieldOrderDate');
-          refreshClearButtonVisibility('fieldProductOrderDate');
           updateFormSaleMilestonePreview();
           showToast('Đã cập nhật thời gian hiện tại!', 'info');
         });
