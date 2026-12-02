@@ -1883,13 +1883,10 @@
                   Thời gian đặt
                 </label>
                 <div class="clearable-wrap">
-                  <input
-                    type="datetime-local"
-                    id="fieldProductOrderDate"
-                    class="w-full px-2 py-1.5 pr-12 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-[#673ab7]"
-                  />
+                  <input type="hidden" id="fieldProductOrderDate" data-dt24="1" data-dt24-class="w-full px-2 py-1.5 pr-12 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-[#673ab7]" />
                   <button type="button" data-clear-target="fieldProductOrderDate" title="Xóa thời gian" class="clear-x-btn has-right-icon hidden-x">×</button>
                 </div>
+                <span id="fieldProductOrderDateHint24h" class="block mt-1 text-[10px] text-slate-500"></span>
                 <span id="formSaleMilestoneBadge" class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
                   Mốc Sale: Chưa chọn thời gian đặt
                 </span>
@@ -2406,13 +2403,10 @@
           </p>
           <div class="flex flex-wrap items-center gap-3">
             <div class="clearable-wrap w-full sm:w-auto">
-              <input
-                type="datetime-local"
-                id="fieldOrderDate"
-                class="gform-input py-2.5 px-3 pr-12 text-sm sm:text-base text-slate-900 bg-transparent w-full sm:w-auto"
-              />
+              <input type="hidden" id="fieldOrderDate" data-dt24="1" data-dt24-class="gform-input py-2.5 px-3 pr-12 text-sm sm:text-base text-slate-900 bg-transparent w-full sm:w-auto" />
               <button type="button" data-clear-target="fieldOrderDate" title="Xóa thời gian" class="clear-x-btn has-right-icon hidden-x">×</button>
             </div>
+            <span id="fieldOrderDateHint24h" class="text-xs text-slate-500"></span>
           </div>
         </div>
 
@@ -2710,12 +2704,231 @@
         return num.toFixed(2).replace('.', ',') + '%';
       }
 
+      // Năm mặc định cho các ô "Thời gian đặt" (chỉnh tại đây nếu cần đổi năm)
+      const DEFAULT_ORDER_YEAR = 2026;
+
       function getCurrentDateTimeLocal() {
         const now = new Date();
         const pad = (n) => String(n).padStart(2, '0');
-        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(
+        // Giữ tháng/ngày/giờ hiện tại nhưng ép năm mặc định = 2026
+        let day = now.getDate();
+        const month = now.getMonth();
+        const lastDay = new Date(DEFAULT_ORDER_YEAR, month + 1, 0).getDate();
+        if (day > lastDay) day = lastDay; // vd 29/02 -> 28/02
+        return `${DEFAULT_ORDER_YEAR}-${pad(month + 1)}-${pad(day)}T${pad(
           now.getHours()
         )}:${pad(now.getMinutes())}`;
+      }
+
+      // ===== Ô "Thời gian đặt" định dạng 24h: dd/MM/yyyy HH:mm =====
+      // Input gốc (id cũ) chuyển thành ô ẩn, vẫn giữ giá trị dạng ISO "YYYY-MM-DDTHH:mm"
+      // nên toàn bộ code lưu / đọc / lọc / xuất cũ vẫn chạy bình thường.
+      const DT24_WEEKDAYS = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+
+      function dt24IsoToDisplay(iso) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || ''));
+        return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : '';
+      }
+
+      // Gõ số liền nhau -> tự chèn "/" ":" và khoảng trắng
+      function dt24MaskDigits(digits) {
+        const d = digits.slice(0, 12);
+        let out = d.slice(0, 2);
+        if (d.length > 2) out += '/' + d.slice(2, 4);
+        if (d.length > 4) out += '/' + d.slice(4, 8);
+        if (d.length > 8) out += ' ' + d.slice(8, 10);
+        if (d.length > 10) out += ':' + d.slice(10, 12);
+        return out;
+      }
+
+      // Trả về ISO hợp lệ từ chuỗi số đã gõ (tự điền năm 2026, giờ hiện tại nếu thiếu); null nếu chưa đủ / sai
+      function dt24ParseDigits(digits) {
+        if (digits.length < 4) return null;
+        const dd = parseInt(digits.slice(0, 2), 10);
+        const mo = parseInt(digits.slice(2, 4), 10);
+        const rest = digits.slice(4);
+        let yearStr, timeStr;
+        if (rest.length === 0) {
+          yearStr = String(DEFAULT_ORDER_YEAR);
+          timeStr = '';
+        } else if (rest.length <= 2) {
+          // chỉ gõ 2 số sau tháng -> coi là năm viết tắt (26 -> 2026)
+          yearStr = rest.length === 2 ? String(2000 + parseInt(rest, 10)) : null;
+          timeStr = '';
+        } else if (rest.length >= 4) {
+          yearStr = rest.slice(0, 4);
+          timeStr = rest.slice(4);
+        } else {
+          return null;
+        }
+        if (!yearStr) return null;
+        const yy = parseInt(yearStr, 10);
+        let hh, mi;
+        if (timeStr.length === 0) {
+          const now = new Date();
+          hh = now.getHours();
+          mi = now.getMinutes();
+        } else if (timeStr.length === 2) {
+          hh = parseInt(timeStr, 10);
+          mi = 0;
+        } else if (timeStr.length === 4) {
+          hh = parseInt(timeStr.slice(0, 2), 10);
+          mi = parseInt(timeStr.slice(2), 10);
+        } else {
+          return null;
+        }
+        if (mo < 1 || mo > 12 || dd < 1 || yy < 2000 || yy > 2100) return null;
+        if (dd > new Date(yy, mo, 0).getDate()) return null;
+        if (hh < 0 || hh > 23 || mi < 0 || mi > 59) return null;
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${yy}-${pad(mo)}-${pad(dd)}T${pad(hh)}:${pad(mi)}`;
+      }
+
+      function updateDateTime24hHint(inputId) {
+        const input = document.getElementById(inputId);
+        const hint = document.getElementById(inputId + 'Hint24h');
+        if (!input || !hint) return;
+        const v = (input.value || '').trim();
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v);
+        if (!m) {
+          hint.textContent = 'Định dạng 24 giờ: ngày/tháng/năm giờ:phút (VD: 27/11/2026 21:30)';
+          return;
+        }
+        const wd = DT24_WEEKDAYS[new Date(+m[1], +m[2] - 1, +m[3]).getDay()];
+        hint.textContent = `🕐 ${m[4]}:${m[5]} (24h) • ${wd}, ${m[3]}/${m[2]}/${m[1]}`;
+      }
+
+      function setupDefaultYearForDateTime(inputId) {
+        const hidden = document.getElementById(inputId);
+        if (!hidden || hidden.dataset.dt24Ready) return;
+        hidden.dataset.dt24Ready = '1';
+
+        let stored = '';
+        const wrap = hidden.closest('.clearable-wrap');
+        const xBtn = wrap ? wrap.querySelector('.clear-x-btn') : null;
+
+        // Ô hiển thị 24h
+        const text = document.createElement('input');
+        text.type = 'text';
+        text.id = inputId + 'Text';
+        text.inputMode = 'numeric';
+        text.autocomplete = 'off';
+        text.maxLength = 16;
+        text.placeholder = 'dd/mm/yyyy HH:mm';
+        text.className = hidden.dataset.dt24Class || '';
+        text.style.paddingRight = '3.75rem';
+        hidden.parentNode.insertBefore(text, hidden);
+
+        // Nút lịch (chọn ngày bằng bảng lịch, giờ vẫn nhập 24h)
+        const calBtn = document.createElement('button');
+        calBtn.type = 'button';
+        calBtn.title = 'Chọn ngày';
+        calBtn.textContent = '📅';
+        calBtn.className = 'clear-x-btn';
+        calBtn.style.cssText =
+          'right:6px;width:20px;height:20px;background:transparent;font-size:13px;';
+        const datePicker = document.createElement('input');
+        datePicker.type = 'date';
+        datePicker.tabIndex = -1;
+        datePicker.setAttribute('aria-hidden', 'true');
+        datePicker.style.cssText =
+          'position:absolute;right:6px;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;';
+        hidden.parentNode.appendChild(calBtn);
+        hidden.parentNode.appendChild(datePicker);
+        if (xBtn) xBtn.style.right = '30px';
+
+        // label for= trỏ sang ô hiển thị
+        const label = document.querySelector(`label[for="${inputId}"]`);
+        if (label) label.setAttribute('for', text.id);
+
+        const fire = () => {
+          ['input', 'change'].forEach((evt) => hidden.dispatchEvent(new Event(evt, { bubbles: true })));
+        };
+
+        // Gán .value bằng code cũ (vd: hidden.value = '...') vẫn cập nhật ô hiển thị
+        Object.defineProperty(hidden, 'value', {
+          configurable: true,
+          get() {
+            return stored;
+          },
+          set(v) {
+            stored = String(v == null ? '' : v);
+            text.value = dt24IsoToDisplay(stored);
+            text.classList.remove('border-red-500');
+            updateDateTime24hHint(inputId);
+          },
+        });
+
+        const commit = (iso) => {
+          if (iso === stored) return;
+          stored = iso;
+          updateDateTime24hHint(inputId);
+          fire();
+        };
+
+        text.addEventListener('input', () => {
+          const digits = text.value.replace(/\D/g, '');
+          text.value = dt24MaskDigits(digits);
+          text.classList.remove('border-red-500');
+          if (!digits) {
+            commit('');
+            return;
+          }
+          // Đủ 12 số (ngày giờ đầy đủ) -> lưu ngay
+          if (digits.length === 12) {
+            const iso = dt24ParseDigits(digits);
+            if (iso) commit(iso);
+          }
+        });
+
+        // Rời ô: tự khớp phần còn thiếu (năm -> 2026, giờ -> giờ hiện tại)
+        text.addEventListener('blur', () => {
+          const digits = text.value.replace(/\D/g, '');
+          if (!digits) return;
+          const iso = dt24ParseDigits(digits);
+          if (iso) {
+            text.value = dt24IsoToDisplay(iso);
+            commit(iso);
+          } else {
+            text.classList.add('border-red-500');
+            if (typeof showToast === 'function') {
+              showToast('Thời gian không hợp lệ. Nhập dạng 27/11/2026 21:30 (giờ 00–23)', 'info');
+            }
+            text.value = dt24IsoToDisplay(stored);
+            setTimeout(() => text.classList.remove('border-red-500'), 1500);
+          }
+        });
+
+        // Bấm vào ô trống -> điền sẵn năm 2026 + ngày giờ hiện tại
+        text.addEventListener('focus', () => {
+          if (!stored) {
+            const iso = getCurrentDateTimeLocal();
+            hidden.value = iso;
+            fire();
+            setTimeout(() => text.select(), 0);
+          }
+        });
+
+        calBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          datePicker.value = (stored || getCurrentDateTimeLocal()).slice(0, 10);
+          try {
+            datePicker.showPicker();
+          } catch (err) {
+            datePicker.focus();
+            datePicker.click();
+          }
+        });
+        datePicker.addEventListener('change', () => {
+          if (!datePicker.value) return;
+          const timePart = stored ? stored.slice(11, 16) : getCurrentDateTimeLocal().slice(11, 16);
+          hidden.value = `${datePicker.value}T${timePart}`;
+          fire();
+        });
+
+        text.value = dt24IsoToDisplay(stored);
+        updateDateTime24hHint(inputId);
       }
 
       function formatOrderDateTimeDisplay(isoLocal) {
@@ -4352,6 +4565,8 @@
           document.getElementById('fieldCustomerType').value = '';
           document.getElementById('fieldOrderDate').value = defaultTime;
           document.getElementById('fieldProductOrderDate').value = defaultTime;
+          updateDateTime24hHint('fieldOrderDate');
+          updateDateTime24hHint('fieldProductOrderDate');
           document.getElementById('fieldTrackingCode').value = '';
           document.getElementById('fieldProductTrackingCode').value = '';
           document.getElementById('fieldTrackingNote').value = '';
@@ -4392,6 +4607,8 @@
           document.getElementById('fieldCustomerType').value = orderObj.customerType || '';
           document.getElementById('fieldOrderDate').value = orderObj.orderDate || defaultTime;
         document.getElementById('fieldProductOrderDate').value = orderObj.purchaseOrderDate || '';
+          updateDateTime24hHint('fieldOrderDate');
+          updateDateTime24hHint('fieldProductOrderDate');
           document.getElementById('fieldTrackingCode').value = orderObj.trackingCode || '';
         document.getElementById('fieldProductTrackingCode').value = orderObj.purchaseTrackingCode || '';
           document.getElementById('fieldTrackingNote').value = orderObj.trackingNote || '';
@@ -5472,6 +5689,9 @@
         mainDateEl.addEventListener('change', () => {
           refreshClearButtonVisibility('fieldOrderDate');
         });
+
+        setupDefaultYearForDateTime('fieldProductOrderDate');
+        setupDefaultYearForDateTime('fieldOrderDate');
 
         // Mốc Sale xem trước theo Thời gian đặt (đơn đặt mua)
         const purchaseDateEl = document.getElementById('fieldProductOrderDate');
