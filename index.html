@@ -6035,7 +6035,7 @@
       window.addEventListener('DOMContentLoaded', initApp);
     })();
   </script>
-<!-- ===== ĐỒNG BỘ DỮ LIỆU ĐÁM MÂY FIREBASE (TỰ ĐỘNG GIỮA CÁC MÁY) ===== -->
+<!-- ===== ĐỒNG BỘ DỮ LIỆU ĐÁM MÂY FIREBASE (KHÔNG RELOAD TRANG) ===== -->
   <script>
   (function () {
     'use strict';
@@ -6065,7 +6065,41 @@
     let lastPushedOrdersJson = localStorage.getItem(ORDERS_KEY) || '';
     let lastPushedPresetsJson = localStorage.getItem(PRESETS_KEY) || '';
 
-    // 1. Theo dõi thay đổi trên máy hiện tại để tự động đẩy lên Firebase
+    // 1. Lưu lại vị trí cuộn trước khi mở form Sửa để khôi phục đúng dòng sau khi cập nhật
+    let savedWindowScrollY = 0;
+    let savedTableScrollTop = 0;
+    let savedTableScrollLeft = 0;
+
+    const ordersBody = document.getElementById('ordersTableBody');
+    if (ordersBody) {
+      ordersBody.addEventListener('click', (e) => {
+        if (e.target.closest('[data-edit-id]')) {
+          const sheetScroll = document.querySelector('.sheet-scroll');
+          savedWindowScrollY = window.scrollY || 0;
+          savedTableScrollTop = sheetScroll ? sheetScroll.scrollTop : 0;
+          savedTableScrollLeft = sheetScroll ? sheetScroll.scrollLeft : 0;
+        }
+      }, true);
+    }
+
+    const orderForm = document.getElementById('orderForm');
+    if (orderForm) {
+      orderForm.addEventListener('submit', () => {
+        const isEditing = Boolean(document.getElementById('editingOrderId')?.value);
+        if (isEditing) {
+          setTimeout(() => {
+            const sheetScroll = document.querySelector('.sheet-scroll');
+            window.scrollTo({ top: savedWindowScrollY, behavior: 'instant' });
+            if (sheetScroll) {
+              sheetScroll.scrollTop = savedTableScrollTop;
+              sheetScroll.scrollLeft = savedTableScrollLeft;
+            }
+          }, 30);
+        }
+      });
+    }
+
+    // 2. Đẩy dữ liệu lên Firebase khi có thay đổi cục bộ
     const originalSetItem = localStorage.setItem.bind(localStorage);
     localStorage.setItem = function (key, value) {
       originalSetItem(key, value);
@@ -6088,12 +6122,11 @@
       }
     };
 
-    // 2. Nhận dữ liệu từ Firebase về máy này theo thời gian thực
+    // 3. Nhận dữ liệu từ máy khác (chỉ nạp lại khi dữ liệu thực sự khác bản hiện tại)
     ORDERS_REF.on('value', (snapshot) => {
       const cloudOrders = snapshot.val();
       const localRaw = localStorage.getItem(ORDERS_KEY);
 
-      // Nếu đám mây chưa có dữ liệu nhưng máy này đang có dữ liệu cũ -> đẩy lên lần đầu
       if (!cloudOrders) {
         if (localRaw) {
           try {
@@ -6111,12 +6144,20 @@
         : Object.values(cloudOrders);
       const cloudJson = JSON.stringify(normalizedList);
 
-      if (cloudJson !== localRaw) {
-        isApplyingRemoteUpdate = true;
-        lastPushedOrdersJson = cloudJson;
-        originalSetItem(ORDERS_KEY, cloudJson);
-        originalSetItem('sales_sheet_initialized_v4', 'true');
-        isApplyingRemoteUpdate = false;
+      // Bỏ qua nếu dữ liệu trên mây giống hệt dữ liệu vừa lưu trên máy này
+      if (cloudJson === localRaw || cloudJson === lastPushedOrdersJson) {
+        return;
+      }
+
+      isApplyingRemoteUpdate = true;
+      lastPushedOrdersJson = cloudJson;
+      originalSetItem(ORDERS_KEY, cloudJson);
+      originalSetItem('sales_sheet_initialized_v4', 'true');
+      isApplyingRemoteUpdate = false;
+
+      // Chỉ reload nếu người dùng đang ở màn hình bảng và không mở form nhập
+      const formView = document.getElementById('formView');
+      if (formView && formView.classList.contains('hidden')) {
         window.location.reload();
       }
     });
@@ -6135,7 +6176,7 @@
       }
 
       const cloudJson = JSON.stringify(cloudPresets);
-      if (cloudJson !== localRaw) {
+      if (cloudJson !== localRaw && cloudJson !== lastPushedPresetsJson) {
         isApplyingRemoteUpdate = true;
         lastPushedPresetsJson = cloudJson;
         originalSetItem(PRESETS_KEY, cloudJson);
